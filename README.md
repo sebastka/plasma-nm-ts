@@ -69,7 +69,7 @@ journalctl -u nm-tailscale-sync -f
 
 ## CI and updates
 
-[ci.yaml](.github/workflows/ci.yaml) lints (yamllint, actionlint, zizmor, shellcheck) and builds the flake on x86_64 and aarch64, once more with warnings as errors, on every pull request and every push to `master`. CodeQL analyses the C and C++ code and the workflows nightly.
+[ci.yaml](.github/workflows/ci.yaml) lints (yamllint, actionlint, zizmor, shellcheck) and builds the package on x86_64 and aarch64, with warnings as errors and only if its derivation changed, on every pull request and every push to `master`. CodeQL analyses the C and C++ code and the workflows nightly.
 
 [Renovate](renovate.json5) keeps the actions, linters and `flake.lock` current. It merges everything but majors by itself, at any time, once the required checks pass. Releases must be 3 days old, except security fixes.
 
