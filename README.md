@@ -48,6 +48,12 @@ tailscaled runs one profile at a time. Connecting another Tailscale connection s
 
 The `nm-tailscale-sync` service covers the other direction: when Tailscale runs a profile whose connection is not active (`tailscale up`, `tailscale switch`, at boot), it activates that connection. The NixOS module enables it; set `services.plasma-nm-ts.sync = false` to disable it.
 
+## Known limitations
+
+- The account of an existing connection can still be changed in the editor, although creating a new connection is the intended way. plasma-nm doesn't tell VPN plugins whether a connection is new, so the plugin can't make the account read-only without also locking it in duplicated connections.
+- The editor shows an IPv4 tab, which has no effect: Tailscale manages the addresses. plasma-nm adds it to every VPN connection, and plugins can't opt out.
+- Logging in to a new Tailscale account isn't possible from the editor: use `tailscale login`.
+
 ## Development
 
 ```sh
