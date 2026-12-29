@@ -23,7 +23,16 @@ stdenv.mkDerivation {
   pname = "plasma-nm-ts";
   version = "0.1.2";
 
-  src = lib.cleanSource ../.;
+  # Only what the build reads, so that other changes (docs, CI) don't rebuild it
+  src = lib.fileset.toSource {
+    root = ../.;
+    fileset = lib.fileset.unions [
+      ../CMakeLists.txt
+      ../common
+      ../service
+      ../ui
+    ];
+  };
 
   nativeBuildInputs = [
     cmake

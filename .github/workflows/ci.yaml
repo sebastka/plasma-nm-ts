@@ -60,5 +60,28 @@ jobs:
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c  # v32.1.1
-      - run: nix build -L .#plasma-nm-ts
-      - run: nix flake check -L  # Includes a build with warnings as errors
+      # The dependencies come prebuilt from cache.nixos.org. The checks (the package, with
+      # warnings as errors) are only built when their derivations changed: the same
+      # derivation already passed otherwise. A pull request's cache is its own, so master
+      # only trusts what master built.
+      - name: Name the checks' derivations
+        id: checks
+        env:
+          SYSTEM: ${{ matrix.arch }}-linux
+        run: |
+          drvs=$(nix eval --json ".#checks.$SYSTEM" --apply 'builtins.mapAttrs (_: check: check.drvPath)')
+          echo "$drvs"
+          echo "hash=$(printf '%s' "$drvs" | sha256sum | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - id: passed
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/nix-checks-passed
+          key: nix-checks-${{ matrix.arch }}-${{ steps.checks.outputs.hash }}
+      - name: Evaluate the flake, its checks already passed
+        if: steps.passed.outputs.cache-hit == 'true'
+        run: nix flake check --no-build
+      - name: Check the flake
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: |
+          nix flake check -L
+          touch ~/nix-checks-passed
