@@ -51,9 +51,8 @@ The `nm-tailscale-sync` service covers the other direction: when Tailscale runs 
 ## Development
 
 ```sh
-nix build   # or, with the distro's packages:
-scripts/fetch-plasma-nm-source.sh /tmp/plasma-nm
-cmake -B build -DPLASMA_NM_SOURCE_DIR=/tmp/plasma-nm && cmake --build build
+nix build   # or, in the dev shell (nix develop, or direnv):
+cmake -B build -DPLASMA_NM_SOURCE_DIR="$PLASMA_NM_SOURCE_DIR" && cmake --build build
 
 # Service only, without the plasma-nm plugin
 cmake -B build -DBUILD_PLASMA_NM_PLUGIN=OFF
@@ -70,9 +69,9 @@ journalctl -u nm-tailscale-sync -f
 
 ## CI and updates
 
-[ci.yaml](.github/workflows/ci.yaml) lints (yamllint, actionlint, zizmor, shellcheck) and builds on Fedora, Debian, Ubuntu and Nix, on every pull request and every push to `master`. [release.yaml](.github/workflows/release.yaml) also builds the packages on every pull request, without publishing them. CodeQL analyses the C and C++ code and the workflows nightly.
+[ci.yaml](.github/workflows/ci.yaml) lints (yamllint, actionlint, zizmor, shellcheck) and builds the flake on x86_64 and aarch64, once more with warnings as errors, on every pull request and every push to `master`. CodeQL analyses the C and C++ code and the workflows nightly.
 
-[Renovate](renovate.json5) keeps the actions, container images, linters and `flake.lock` current. It merges everything but majors by itself, at any time, once the required checks pass. Releases must be 3 days old, except security fixes.
+[Renovate](renovate.json5) keeps the actions, linters and `flake.lock` current. It merges everything but majors by itself, at any time, once the required checks pass. Releases must be 3 days old, except security fixes.
 
 ## Repository settings
 
@@ -87,33 +86,9 @@ scripts/repo-settings.sh apply   # make GitHub match them
 
 ## Releases
 
-GitHub releases carry `.deb` packages for the current Debian stable and Ubuntu LTS (Kubuntu) releases, and `.rpm` packages for the current Fedora release, for x86_64 and aarch64. The plasma-nm plugin is built against that release's plasma-nm, so each package only fits the release named in its file name. Releases still on Plasma 5 are not supported.
+Releases are tags with release notes, without packages: the plasma-nm plugin has to be built against the exact plasma-nm it runs with, which the NixOS module does.
 
-Every published file has a signed build provenance attestation (SLSA provenance, signed through Sigstore). To check that a package was built by this repository's Release workflow:
-
-```sh
-gh attestation verify FILE -R sebastka/plasma-nm-ts
-```
-
-The attestation is also published with each release as `plasma-nm-ts-VERSION.sigstore.json`, for verifying with the file only (`gh attestation verify FILE --bundle BUNDLE -R sebastka/plasma-nm-ts`) or with cosign:
-
-```sh
-cosign verify-blob-attestation --bundle BUNDLE --new-bundle-format \
-  --type slsaprovenance1 \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-  --certificate-identity-regexp '^https://github\.com/sebastka/plasma-nm-ts/\.github/workflows/release\.yaml@' \
-  FILE
-```
-
-To release: bump the version everywhere `scripts/check-version.sh` looks (and add a `%changelog` entry to `packaging/plasma-nm-ts.spec`) in a pull request, then run the *Release* workflow on `master` with that version. It validates the commit, builds every package, and only then tags `vX.Y.Z` and publishes the release. Its `dry_run` option stops before tagging.
-
-Packages can also be built locally in a container:
-
-```sh
-docker run --rm -v "$PWD:/src" -w /src debian:stable packaging/build-deb.sh
-docker run --rm -v "$PWD:/src" -w /src ubuntu:latest packaging/build-deb.sh
-docker run --rm -v "$PWD:/src" -w /src fedora:latest packaging/build-rpm.sh
-```
+To release: bump the version everywhere `scripts/check-version.sh` looks in a pull request, then run the *Release* workflow on `master` with that version. It validates the commit, tags `vX.Y.Z` and publishes the release. Its `dry_run` option stops before tagging.
 
 ## License
 

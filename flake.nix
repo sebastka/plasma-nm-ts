@@ -21,6 +21,8 @@
       devShells = forAllSystems (pkgs: {
         default = pkgs.mkShell {
           inputsFrom = [ self.packages.${pkgs.stdenv.hostPlatform.system}.default ];
+          # The plasma-nm plugin needs it, see ui/CMakeLists.txt
+          PLASMA_NM_SOURCE_DIR = pkgs.srcOnly pkgs.kdePackages.plasma-nm;
           # CI's linters, and what scripts/repo-settings.sh needs
           packages = with pkgs; [
             actionlint
@@ -31,6 +33,14 @@
             zizmor
           ];
         };
+      });
+
+      checks = forAllSystems (pkgs: {
+        warnings-as-errors =
+          self.packages.${pkgs.stdenv.hostPlatform.system}.default.overrideAttrs
+            (old: {
+              cmakeFlags = old.cmakeFlags ++ [ (pkgs.lib.cmakeBool "CMAKE_COMPILE_WARNING_AS_ERROR" true) ];
+            });
       });
 
       nixosModules.default = import ./nix/module.nix;

@@ -62,13 +62,6 @@
 
   customManagers: [
     {
-      description: "Images in job matrices, which the github-actions manager doesn't read.",
-      customType: "regex",
-      managerFilePatterns: ["/^\\.github/workflows/.+\\.yaml$/"],
-      matchStrings: ["image: [\"'](?<depName>[a-z][a-z0-9./-]*):(?<currentValue>[\\w.-]+)@(?<currentDigest>sha256:[a-f0-9]{64})[\"']"],
-      datasourceTemplate: "docker",
-    },
-    {
       description: "Linters CI runs through pipx.",
       customType: "regex",
       managerFilePatterns: ["/^\\.github/workflows/.+\\.yaml$/"],

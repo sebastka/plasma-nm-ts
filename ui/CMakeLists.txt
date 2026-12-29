@@ -5,7 +5,7 @@
 set(PLASMA_NM_SOURCE_DIR "" CACHE PATH "plasma-nm source tree matching the installed plasma-nm")
 if(NOT EXISTS "${PLASMA_NM_SOURCE_DIR}/libs/editor/vpnuiplugin.h")
     message(FATAL_ERROR "Set PLASMA_NM_SOURCE_DIR to the plasma-nm source of the installed version "
-                        "(see scripts/fetch-plasma-nm-source.sh), or configure with -DBUILD_PLASMA_NM_PLUGIN=OFF")
+                        "(set in the Nix dev shell's environment), or configure with -DBUILD_PLASMA_NM_PLUGIN=OFF")
 endif()
 
 find_package(ECM 6.0 REQUIRED NO_MODULE)
