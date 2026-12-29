@@ -1,0 +1,74 @@
+---
+name: Promote to stable
+
+# Run by hand: makes a release candidate (ci.yaml) the "stable" release. The moving
+# tag "stable" is set to its commit, so github:sebastka/plasma-nm-ts/stable is that
+# very candidate. Promoting an older one rolls back.
+#
+#   gh workflow run promote.yaml                       # the newest candidate
+#   gh workflow run promote.yaml -f tag=v0.1.3-rc-...  # a given one
+'on':
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release candidate to promote (empty for the newest)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: promote
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    name: Promote
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write  # Move the stable tag, write its release
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Promote the release candidate
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          if [ -z "$TAG" ]; then
+            TAG=$(gh release list --limit 500 --json tagName,isPrerelease,createdAt \
+              --jq '[.[] | select(.isPrerelease and (.tagName | test("-rc-")))] | sort_by(.createdAt) | last | .tagName // empty')
+          fi
+          case "$TAG" in
+            v*-rc-*) ;;
+            *) echo "::error::Not a release candidate: '$TAG'"; exit 1 ;;
+          esac
+          gh release view "$TAG" > /dev/null
+          sha=$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)
+          echo "Promoting $TAG ($sha)"
+
+          # "promoted-from:" is read here and by ci.yaml, which never deletes that candidate
+          exists=$(gh release list --limit 500 --json tagName --jq '.[] | select(.tagName == "stable") | .tagName')
+          previous=
+          if [ -n "$exists" ]; then
+            previous=$(gh release view stable --json body --jq .body | tr -d '\r' | sed -n 's/^promoted-from: //p')
+          fi
+          if [ "$previous" = "$TAG" ]; then
+            echo "$TAG is already stable"
+            exit 0
+          fi
+          {
+            printf 'promoted-from: %s\n\nCommit %s.\n\n' "$TAG" "$sha"
+            gh api "repos/$GH_REPO/releases/generate-notes" -f tag_name="$TAG" \
+              ${previous:+-f previous_tag_name="$previous"} --jq .body
+          } > "$RUNNER_TEMP/notes.md"
+
+          if [ -n "$(gh api "repos/$GH_REPO/git/matching-refs/tags/stable" --jq '.[] | select(.ref == "refs/tags/stable") | .ref')" ]; then
+            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/stable" -f sha="$sha" -F force=true --silent
+          else
+            gh api -X POST "repos/$GH_REPO/git/refs" -f ref=refs/tags/stable -f sha="$sha" --silent
+          fi
+          if [ -n "$exists" ]; then action=edit; else action=create; fi
+          gh release "$action" stable --verify-tag --latest --title "Stable: $TAG" --notes-file "$RUNNER_TEMP/notes.md"

@@ -86,9 +86,18 @@ scripts/repo-settings.sh apply   # make GitHub match them
 
 ## Releases
 
-Releases are tags with release notes, without packages: the plasma-nm plugin has to be built against the exact plasma-nm it runs with, which the NixOS module does.
+Releases are tags with release notes, without files: the plasma-nm plugin has to be built against the exact plasma-nm it runs with, which the NixOS module does.
 
-To release: bump the version everywhere `scripts/check-version.sh` looks in a pull request, then run the *Release* workflow on `master` with that version. It validates the commit, tags `vX.Y.Z` and publishes the release. Its `dry_run` option stops before tagging.
+Every commit on `master` that passes CI is published as a pre-release `v<version>-rc-<yyyymmdd.hhmm>-<commit>` (UTC). The 10 newest are kept, plus the promoted one. One of them is promoted to `stable` by hand:
+
+```sh
+gh workflow run promote.yaml                 # the newest candidate
+gh workflow run promote.yaml -f tag=<tag>    # a given one, also to roll back
+```
+
+The flake input can follow either: `github:sebastka/plasma-nm-ts/stable`, or `github:sebastka/plasma-nm-ts/<tag>` to try a candidate. Without a tag, it follows `master`.
+
+The version is declared in several files, which must agree: `scripts/check-version.sh` checks them.
 
 ## License
 
