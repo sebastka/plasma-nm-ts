@@ -11,20 +11,51 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # Only superseded pull request runs are cancelled: every master commit is checked.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: yamllint
+        if: ${{ !cancelled() }}
+        run: pipx run yamllint==1.38.0 --strict .
+      - name: actionlint
+        if: ${{ !cancelled() }}
+        uses: docker://rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+        with:
+          args: -color
+      # Workflow security: injection, credentials left behind, excessive permissions...
+      - name: zizmor
+        if: ${{ !cancelled() }}
+        run: pipx run zizmor==1.33.1 --offline .github/workflows
+      - name: shellcheck
+        if: ${{ !cancelled() }}
+        run: |
+          shellcheck --version
+          shellcheck packaging/*.sh scripts/*.sh
+      - name: Declared versions agree
+        if: ${{ !cancelled() }}
+        run: scripts/check-version.sh
+
   build:
     name: Build (${{ matrix.name }})
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {name: "Fedora stable", image: "fedora:latest"}
-          - {name: "Debian stable", image: "debian:stable"}
-          - {name: "Ubuntu LTS", image: "ubuntu:latest"}  # latest is the newest LTS
+          - {name: "Fedora stable", image: "fedora:latest@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c"}
+          - {name: "Debian stable", image: "debian:stable@sha256:ff3b1776d1a6a29b419a61ce259cbdfbaf39bf72f4341127efe214cf96d16dbf"}
+          - {name: "Ubuntu LTS", image: "ubuntu:latest@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd"}  # latest is the newest LTS
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     container: ${{ matrix.image }}
     steps:
       - name: Install build dependencies (Fedora)
@@ -44,6 +75,8 @@ jobs:
             extra-cmake-modules qt6-base-dev libkf6coreaddons-dev libkf6i18n-dev \
             libkf6widgetsaddons-dev libkf6networkmanagerqt-dev plasma-nm
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
       - run: scripts/fetch-plasma-nm-source.sh "$RUNNER_TEMP/plasma-nm"
       - run: >
           cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
@@ -60,8 +93,11 @@ jobs:
           - {arch: x86_64, runner: ubuntu-latest}
           - {arch: aarch64, runner: ubuntu-24.04-arm}
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24  # v31.11.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c  # v32.1.1
       - run: nix build -L .#plasma-nm-ts
       - run: nix flake check

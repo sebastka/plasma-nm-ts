@@ -21,6 +21,15 @@
       devShells = forAllSystems (pkgs: {
         default = pkgs.mkShell {
           inputsFrom = [ self.packages.${pkgs.stdenv.hostPlatform.system}.default ];
+          # CI's linters, and what scripts/repo-settings.sh needs
+          packages = with pkgs; [
+            actionlint
+            gh
+            jq
+            shellcheck
+            yamllint
+            zizmor
+          ];
         };
       });
 

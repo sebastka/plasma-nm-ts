@@ -1,0 +1,79 @@
+// Renovate configuration: https://docs.renovatebot.com/configuration-options/
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  extends: [
+    "config:recommended",
+    // Keep GitHub Actions pinned by commit SHA, with the version as comment.
+    "helpers:pinGitHubActionDigests",
+  ],
+
+  timezone: "Europe/Oslo",
+  schedule: ["at any time"],
+  automergeSchedule: ["at any time"],
+  prHourlyLimit: 0,
+  prConcurrentLimit: 10,
+
+  // Everything but majors merges itself once the required checks pass (the
+  // default-branch ruleset, .github/repository/rulesets/): GitHub auto-merge,
+  // squash, so commits stay signed and linear.
+  automerge: true,
+  platformAutomerge: true,
+  automergeStrategy: "squash",
+  // Let fresh releases settle before they are proposed (yanks, takedowns,
+  // compromised packages).
+  minimumReleaseAge: "3 days",
+
+  semanticCommits: "enabled",
+  // flake.lock. nixos-unstable moves almost daily: once a week is enough.
+  lockFileMaintenance: {
+    enabled: true,
+    schedule: ["* * * * 1"],
+  },
+  nix: { enabled: true },
+  vulnerabilityAlerts: {
+    labels: ["security"],
+    minimumReleaseAge: null,
+  },
+
+  packageRules: [
+    {
+      description: "Majors are reviewed by hand.",
+      matchUpdateTypes: ["major"],
+      automerge: false,
+      labels: ["major"],
+    },
+    {
+      description: "Keep every image pinned by digest, with its tag for Renovate to follow.",
+      matchDatasources: ["docker"],
+      pinDigests: true,
+    },
+    {
+      groupName: "GitHub Actions",
+      matchManagers: ["github-actions"],
+      matchDepTypes: ["action"],
+      matchUpdateTypes: ["minor", "patch", "digest", "pin", "pinDigest"],
+    },
+    {
+      groupName: "Container images",
+      matchDatasources: ["docker"],
+      matchUpdateTypes: ["minor", "patch", "digest", "pin", "pinDigest"],
+    },
+  ],
+
+  customManagers: [
+    {
+      description: "Images in job matrices, which the github-actions manager doesn't read.",
+      customType: "regex",
+      managerFilePatterns: ["/^\\.github/workflows/.+\\.yaml$/"],
+      matchStrings: ["image: [\"'](?<depName>[a-z][a-z0-9./-]*):(?<currentValue>[\\w.-]+)@(?<currentDigest>sha256:[a-f0-9]{64})[\"']"],
+      datasourceTemplate: "docker",
+    },
+    {
+      description: "Linters CI runs through pipx.",
+      customType: "regex",
+      managerFilePatterns: ["/^\\.github/workflows/.+\\.yaml$/"],
+      matchStrings: ["pipx run (?<depName>yamllint|zizmor)==(?<currentValue>[\\w.]+)"],
+      datasourceTemplate: "pypi",
+    },
+  ],
+}

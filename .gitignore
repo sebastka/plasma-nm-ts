@@ -1,7 +1,9 @@
 .*
+!.editorconfig
 !.envrc
-!.gitignore
+!.gitattributes
 !.github
+!.gitignore
 !.yamllint.yaml
 /build/
 /result*

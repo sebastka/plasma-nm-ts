@@ -1,0 +1,39 @@
+---
+name: Repository settings
+
+# The rulesets on GitHub must match .github/repository/rulesets/. They are
+# applied by hand (scripts/repo-settings.sh apply, with admin rights), so this
+# only reports drift: nightly, and when the files change on master. The other
+# settings need admin rights to read; check them with
+# scripts/repo-settings.sh check.
+'on':
+  push:
+    branches: [master]
+    paths:
+      - .github/repository/**
+      - .github/workflows/repository.yaml
+      - scripts/repo-settings.sh
+  schedule:
+    - cron: 0 6 * * *
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+jobs:
+  rulesets:
+    name: Rulesets
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare with GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/repo-settings.sh check --rulesets
