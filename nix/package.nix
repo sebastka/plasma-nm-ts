@@ -21,7 +21,7 @@
 
 stdenv.mkDerivation {
   pname = "plasma-nm-ts";
-  version = "0.1.2";
+  version = "0.1.3";
 
   # Only what the build reads, so that other changes (docs, CI) don't rebuild it
   src = lib.fileset.toSource {

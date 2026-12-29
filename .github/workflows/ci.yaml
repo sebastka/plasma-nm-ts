@@ -11,8 +11,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  # Only superseded pull request runs are cancelled: every master commit is checked.
+  # Only superseded pull request runs are cancelled. Every master commit has a group of its
+  # own: in a shared one, a newer waiting run would replace an older one.
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -85,3 +86,51 @@ jobs:
         run: |
           nix flake check -L
           touch ~/nix-checks-passed
+
+  # Every master commit that passes becomes a pre-release
+  # v<version>-rc-<UTC yyyymmdd.hhmm of the commit>-<short hash>, without files: the
+  # flake builds the package from source. promote.yaml makes one of them "stable".
+  candidate:
+    name: Release candidate
+    needs: [lint, nix]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write  # Create the pre-release and its tag, delete old ones
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      KEEP: 10  # Release candidates kept, besides the one "stable" was promoted from
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Find the promoted release candidate
+        run: |
+          promoted=$(gh release list --limit 500 --json tagName --jq '.[] | select(.tagName == "stable") | .tagName')
+          if [ -n "$promoted" ]; then
+            promoted=$(gh release view stable --json body --jq .body | tr -d '\r' | sed -n 's/^promoted-from: //p')
+          fi
+          echo "PROMOTED=$promoted" >> "$GITHUB_ENV"
+      - name: Publish the pre-release
+        run: |
+          version=$(scripts/check-version.sh)
+          when=$(TZ=UTC git log -1 --format=%cd --date=format-local:%Y%m%d.%H%M)
+          tag="v$version-rc-$when-${GITHUB_SHA::7}"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            echo "$tag is already published"
+            exit 0
+          fi
+          # Its notes list the changes since the stable release
+          gh release create "$tag" --target "$GITHUB_SHA" --prerelease --title "$tag" \
+            --generate-notes ${PROMOTED:+--notes-start-tag "$PROMOTED"}
+      - name: Keep the newest release candidates
+        run: |
+          gh release list --limit 500 --json tagName,isPrerelease,createdAt \
+            --jq '[.[] | select(.isPrerelease and (.tagName | test("-rc-")))] | sort_by(.createdAt) | reverse | .[].tagName' \
+            | tail -n "+$((KEEP + 1))" \
+            | while read -r old; do
+                [ "$old" = "$PROMOTED" ] && continue
+                gh release delete "$old" --cleanup-tag --yes < /dev/null
+              done
