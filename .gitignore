@@ -7,4 +7,3 @@
 !.yamllint.yaml
 /build/
 /result*
-/packaging/out/

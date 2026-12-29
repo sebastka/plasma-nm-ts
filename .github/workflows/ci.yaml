@@ -40,49 +40,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           shellcheck --version
-          shellcheck packaging/*.sh scripts/*.sh
+          shellcheck scripts/*.sh
       - name: Declared versions agree
         if: ${{ !cancelled() }}
         run: scripts/check-version.sh
-
-  build:
-    name: Build (${{ matrix.name }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {name: "Fedora stable", image: "fedora:latest@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c"}
-          - {name: "Debian stable", image: "debian:stable@sha256:ff3b1776d1a6a29b419a61ce259cbdfbaf39bf72f4341127efe214cf96d16dbf"}
-          - {name: "Ubuntu LTS", image: "ubuntu:latest@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd"}  # latest is the newest LTS
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    container: ${{ matrix.image }}
-    steps:
-      - name: Install build dependencies (Fedora)
-        if: startsWith(matrix.image, 'fedora')
-        run: >
-          dnf -y -q install git curl xz cmake ninja-build gcc gcc-c++ pkgconf-pkg-config
-          glib2-devel json-glib-devel libsoup3-devel NetworkManager-libnm-devel
-          extra-cmake-modules qt6-qtbase-devel kf6-kcoreaddons-devel kf6-ki18n-devel
-          kf6-kwidgetsaddons-devel kf6-networkmanager-qt-devel plasma-nm
-      - name: Install build dependencies (Debian, Ubuntu)
-        if: startsWith(matrix.image, 'debian') || startsWith(matrix.image, 'ubuntu')
-        run: |
-          apt-get update -qq
-          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-            git curl xz-utils ca-certificates build-essential cmake ninja-build pkg-config \
-            libglib2.0-dev libjson-glib-dev libsoup-3.0-dev libnm-dev \
-            extra-cmake-modules qt6-base-dev libkf6coreaddons-dev libkf6i18n-dev \
-            libkf6widgetsaddons-dev libkf6networkmanagerqt-dev plasma-nm
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-      - run: scripts/fetch-plasma-nm-source.sh "$RUNNER_TEMP/plasma-nm"
-      - run: >
-          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
-          -DPLASMA_NM_SOURCE_DIR="$RUNNER_TEMP/plasma-nm"
-      - run: cmake --build build
-      - run: DESTDIR="$PWD/stage" cmake --install build
 
   nix:
     name: Nix flake (${{ matrix.arch }})
@@ -100,4 +61,4 @@ jobs:
           persist-credentials: false
       - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c  # v32.1.1
       - run: nix build -L .#plasma-nm-ts
-      - run: nix flake check
+      - run: nix flake check -L  # Includes a build with warnings as errors
